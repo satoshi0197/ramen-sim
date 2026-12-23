@@ -1,0 +1,2 @@
+/* 家賃の式: 坪単価(円) = a × 地価(円/㎡)^b。アットホーム「50坪以下の貸店舗の募集動向 2026年度上期（26年4月〜9月）」の飲食店可の募集賃料（13エリア）に、国土数値情報の地価公示を合わせたもの。tools/fit_rent.py が作る */
+window.RENT_FIT={"a":352.1058,"b":0.27913,"range":[2430000,15300000],"n":13,"errAvg":16.8,"errMax":46.5,"errMaxArea":"栄","issue":"2026年度上期","title":"50坪以下の貸店舗の募集動向 2026年度上期（26年4月〜9月）","url":"https://www.athome.co.jp/corporate/news/data/market/kashitenpo-2026-firsthalf/"};

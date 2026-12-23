@@ -1,0 +1,18 @@
+{
+ "memo": "データの今の版。tools/update_data.py が読み、新しい版を入れたら書き換える。",
+ "ksj": {
+  "L01": 26,
+  "S12": 25
+ },
+ "jinryu": {
+  "year": 2019,
+  "rule": "案（Claude、2026-12-23）：2022年以降の年が出たら最新の年に替える。無ければ今の年のまま。min_new_year を変えると決まりが変わる",
+  "min_new_year": 2022,
+  "modified": "2024-10-04T23:49:14.363725"
+ },
+ "athome": {
+  "known": [
+   "kashitenpo-2026-firsthalf"
+  ]
+ }
+}

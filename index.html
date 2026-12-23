@@ -1,0 +1,809 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>飲食店オペレーション＆収益シミュレーター</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="data/stations.js"></script>
+<script src="data/chika.js"></script>
+<script src="data/jinryu.js"></script>
+<script src="data/rent.js"></script>
+<style>
+:root{
+  --bg:#f6f3ee; --card:#fff; --ink:#23201c; --sub:#6d665d; --line:#e3ddd3;
+  --accent:#c2410c; --accent-soft:#fdebe0; --good:#15803d; --bad:#b91c1c; --blue:#1d4ed8;
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:-apple-system,BlinkMacSystemFont,"Hiragino Sans","Yu Gothic UI","Noto Sans JP",sans-serif;font-size:15px;line-height:1.7}
+header{padding:22px 24px 6px;max-width:1280px;margin:0 auto}
+h1{font-size:24px;margin:0 0 4px}
+header p{margin:0;color:var(--sub)}
+main{max-width:1280px;margin:0 auto;padding:12px 24px 60px;display:grid;gap:18px}
+section{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:18px 20px}
+h2{font-size:18px;margin:0 0 12px;display:flex;align-items:center;gap:10px}
+h2 .no{background:var(--accent);color:#fff;border-radius:999px;width:26px;height:26px;display:inline-grid;place-items:center;font-size:14px}
+h3{font-size:14px;margin:16px 0 6px;color:var(--sub);font-weight:600}
+.grid2{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:18px}
+@media(max-width:900px){.grid2{grid-template-columns:1fr}}
+.search{display:flex;gap:8px;margin-bottom:8px;flex-wrap:wrap}
+.search input{flex:1;min-width:200px;padding:10px 12px;border:1px solid var(--line);border-radius:10px;font-size:15px}
+button{font:inherit;cursor:pointer;border-radius:10px;border:1px solid var(--line);background:#fff;padding:8px 14px;color:var(--ink)}
+button.primary{background:var(--accent);border-color:var(--accent);color:#fff;font-weight:600}
+button.small{padding:4px 10px;font-size:13px}
+button:disabled{opacity:.5;cursor:default}
+#map{height:420px;border-radius:12px;border:1px solid var(--line);background:#e9e5dd}
+.minimap{height:190px;border-radius:10px;border:1px solid var(--line);background:#e9e5dd;margin:8px 0}
+.cands{display:flex;flex-direction:column;gap:4px;margin-bottom:8px}
+.cands button{text-align:left;font-size:13px}
+.legend{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:12.5px;color:var(--sub);margin-top:8px}
+.dot{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:5px;vertical-align:-1px}
+.status{font-size:13px;color:var(--sub);min-height:22px;margin:4px 0}
+.status.warn{color:var(--bad)}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0 10px}
+.chip{background:var(--accent-soft);color:#7c2d12;border-radius:999px;padding:3px 11px;font-size:13px}
+.chip.gray{background:#eeeae3;color:var(--sub)}
+table{border-collapse:collapse;width:100%;font-size:13.5px}
+th,td{padding:6px 8px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
+td.num,th.num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+td small{color:var(--sub)}
+#evidence th:first-child,#evidence td:first-child{white-space:nowrap}
+#evidence td:first-child{font-size:13px}
+.cands{max-height:96px;overflow:auto}
+.note{font-size:12.5px;color:var(--sub)}
+.sl{display:grid;grid-template-columns:minmax(120px,1fr) minmax(0,1.4fr) 92px;gap:8px;align-items:center;padding:3px 0}
+.sl label{font-size:13.5px}
+.sl output{text-align:right;font-variant-numeric:tabular-nums;font-size:13.5px}
+.sl input[type=range]{width:100%;accent-color:var(--accent)}
+.sl select{width:100%;padding:5px;border-radius:8px;border:1px solid var(--line);font:inherit;font-size:13.5px}
+.badge{font-size:11px;border-radius:6px;padding:1px 6px;margin-left:6px;white-space:nowrap}
+.badge.auto{background:#dbeafe;color:#1e40af}
+.badge.manual{background:#fef3c7;color:#92400e}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px}
+.kpi{border:1px solid var(--line);border-radius:12px;padding:10px 12px}
+.kpi .l{font-size:12.5px;color:var(--sub)}
+.kpi .v{font-size:22px;font-weight:700;font-variant-numeric:tabular-nums}
+.kpi .v.good{color:var(--good)} .kpi .v.bad{color:var(--bad)}
+svg{display:block;width:100%;height:auto}
+.diag{background:#f3f0ea;border-radius:10px;padding:10px 12px;font-size:13.5px;margin-top:10px}
+.duel{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+@media(max-width:800px){.duel{grid-template-columns:1fr}}
+.slot{border:1px solid var(--line);border-radius:12px;padding:12px}
+.slot h4{margin:0 0 8px;font-size:15px}
+.slot.a h4{color:var(--accent)} .slot.b h4{color:var(--blue)}
+.winner{font-size:17px;font-weight:700;margin:14px 0 8px;padding:10px 14px;border-radius:10px;background:#ecfdf5;color:#065f46}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.pop button{margin-top:6px}
+</style>
+</head>
+<body>
+<header>
+  <h1>飲食店オペレーション＆収益シミュレーター</h1>
+  <p>住所や駅名を入れると、まわりの実データ（競合・駅までの距離・施設の傾向）を無料の地図データから取り、国の公開データ（人流・駅別乗降客数・地価公示）と合わせて、家賃・来店数・客層・時間帯を自動でセットします。</p>
+</header>
+<main>
+
+<section>
+  <h2><span class="no">1</span>出店する場所を決める</h2>
+  <div class="grid2">
+    <div>
+      <div class="search">
+        <input id="q" type="text" placeholder="出店予定の住所・駅名（例：渋谷区初台駅前、新橋駅、杉並区高円寺北3-10）" autocomplete="off">
+        <button class="primary" id="btnSearch">検索する</button>
+      </div>
+      <div class="cands" id="cands"></div>
+      <div id="map"></div>
+      <div class="legend">
+        <span><span class="dot" style="background:#dc2626"></span>ラーメン店</span>
+        <span><span class="dot" style="background:#f59e0b"></span>ほかの飲食店</span>
+        <span><span class="dot" style="background:#1d4ed8"></span>駅</span>
+        <span><span class="dot" style="background:#7c3aed"></span>オフィス</span>
+        <span><span class="dot" style="background:#16a34a"></span>商業施設・お店</span>
+        <span><span class="dot" style="background:#db2777"></span>学校</span>
+        <span><span class="dot" style="background:#64748b"></span>住宅</span>
+      </div>
+      <p class="note">住所（番地まで）でも駅名でも探せます。地図をクリックすると「ここに出店する」でピンを打ち直せます。ピンはつかんで動かすこともできます。円は半径300mの商圏です。</p>
+    </div>
+    <div>
+      <div class="status" id="scanStatus">場所を検索するか、地図をクリックしてください。</div>
+      <div id="evidence"></div>
+    </div>
+  </div>
+</section>
+
+<section>
+  <h2><span class="no">2</span>30営業日のシミュレーション</h2>
+  <div class="grid2">
+    <div id="controls"></div>
+    <div>
+      <div class="kpis" id="kpis"></div>
+      <h3>お金の内訳（30営業日）</h3>
+      <div id="breakdown"></div>
+      <h3>1日ごとの営業利益</h3>
+      <div id="daily"></div>
+      <h3>時間帯ごとの来店（1日平均）</h3>
+      <div id="hourly"></div>
+      <div class="diag" id="diag"></div>
+      <div class="row" style="margin-top:10px">
+        <button class="small" id="btnReseed">別の30日で試す（乱数を振り直す）</button>
+        <button class="small" id="btnShare">この設定のURLをコピー</button>
+        <button class="small" id="btnResetAll">最初の状態に戻す</button>
+      </div>
+      <p class="note" id="shareMsg">設定は、このブラウザに自動で保存されます。「URLをコピー」で、同じ場所・同じ設定をほかの人に渡せます。</p>
+    </div>
+  </div>
+</section>
+
+<section>
+  <h2><span class="no">3</span>立地対決モード</h2>
+  <p class="note" style="margin-top:-6px">2つの場所で、同じ店（上の「店のつくり」「メニューとお金」「オペレーション」の設定）を30営業日動かして、営業利益を比べます。家賃・来店数・客層・時間帯は、それぞれの場所の推定値を使います。</p>
+  <div class="row" style="margin-bottom:12px">
+    <button id="btnPreset">例：渋谷駅前 vs 高円寺の路地裏</button>
+    <button class="primary" id="btnDuel" disabled>30営業日で対決する</button>
+    <button class="small" id="btnShare2">この対決のURLをコピー</button>
+    <span class="note" id="shareMsg2"></span>
+  </div>
+  <div class="duel">
+    <div class="slot a" id="slot0"></div>
+    <div class="slot b" id="slot1"></div>
+  </div>
+  <div id="duelResult"></div>
+</section>
+
+<section>
+  <h2>推定のしかた</h2>
+  <table>
+    <tr><th>項目</th><th>計算</th></tr>
+    <tr><td>推定坪単価</td><td>近くの地価公示（国のデータ、円/㎡。600m以内の最大3地点を距離で重みづけ）から、坪単価（円）＝ <span id="rfA"></span> × 地価の<span id="rfB"></span>乗 で出します。この式は、アットホームが公表した<span class="rfN"></span>エリアの飲食店可の募集賃料に合わせたものです。<span class="rfN"></span>エリアでの差は平均<span id="rfAvg"></span>%、最大<span id="rfMax"></span>でした</td></tr>
+    <tr><td>推定月額家賃</td><td>推定坪単価 × 店舗面積（坪）。店舗面積は席数 × 0.75坪から出し、スライダーで変えられます</td></tr>
+    <tr><td>1日の来店ポテンシャル</td><td>平日の昼に半径300mにいる人（国の人流データ）× 駅からの近さ（0.6〜1.4）× 外で昼を食べる人 30% × この店の取り分。取り分は、昼に開いている飲食店の中で、ラーメン店を普通の店の2軒分と数えた割合です。昼の客数を、時間帯カーブの昼（11〜14時台）の割合で割って1日分にします</td></tr>
+    <tr><td>土日の来店倍率</td><td>休日の昼にいる人 ÷ 平日の昼にいる人（国の人流データ）</td></tr>
+    <tr><td>住宅の比率</td><td>深夜にいる人 ÷ 昼にいる人（国の人流データ）から出します。残りを、地図データのオフィス・お店・学校の数で分けます</td></tr>
+    <tr><td>客層比率・時間帯</td><td>オフィス・商業・住宅・学校の比率で、それぞれの型を重みづけして混ぜます。夜の店が多い場所は、商業の分を繁華街として扱います</td></tr>
+  </table>
+  <p class="note">実データ：昼・深夜・休日の人数（全国 <span id="nJin"></span>メッシュ、1km四方ごと）、駅の乗降客数（全国 <span id="nSt"></span>駅）、地価公示（全国 <span id="nL01"></span>地点）は国土交通省。募集賃料はアットホームの公表値。競合・駅までの距離・施設は OpenStreetMap です。<br>仮定：外で昼を食べる人30%、駅からの近さの係数、ラーメン店を2軒分と数えること、客層の型と時間帯カーブの形は、仮の置き方です。人流データは1km四方ごとなので、同じ区画の中の通りごとの差は出ません。年は新型コロナの前の2019年を使っています（2020年・2021年分もあります）。<br>出典：「全国の人流オープンデータ（1kmメッシュ）」（国土交通省）、「国土数値情報（駅別乗降客数データ・地価公示データ）」（国土交通省）を加工して作成。アットホーム株式会社「50坪以下の貸店舗の募集動向 <span id="rfIssue"></span>」。地図データ © OpenStreetMap contributors。住所検索は Nominatim と国土地理院。</p>
+</section>
+</main>
+
+<script>
+"use strict";
+/* ========== 国の公開データ（data/stations.js, data/chika.js）==========
+   KSJ_ST  = 国土数値情報 駅別乗降客数データ [駅名,緯度,経度,1日の乗降客数,年]
+   KSJ_L01 = 国土数値情報 地価公示データ     [緯度,経度,価格(円/㎡),用途,容積率(%),用途地域,所在] */
+const KSJ_ST=window.KSJ_ST||[],KSJ_L01=window.KSJ_L01||[],ST_YEAR=window.KSJ_ST_YEAR||"",L01_YEAR=window.KSJ_L01_YEAR||"";
+const ST_NAMES=new Set(KSJ_ST.map(s=>s[0]));
+/* JINRYU = 全国の人流オープンデータ（国土交通省）{1kmメッシュ番号:[平日の昼,休日の昼,平日の深夜]}。昼=11〜14時台、深夜=1〜4時台の滞在人口 */
+const JINRYU=window.JINRYU||null,JINRYU_YEAR=window.JINRYU_YEAR||"";
+function meshCode(lat,lon){
+  const p=Math.floor(lat*1.5),u=Math.floor(lon-100),a=(lat*60)%40,q=Math.floor(a/5),b=(lon-Math.floor(lon))*60,v=Math.floor(b/7.5),r=Math.floor((a%5)*2),w=Math.floor((b%7.5)*60/45);
+  return""+p+u+q+v+r+w;
+}
+// 半径300mの円の中にいる人数。円の中の19点でメッシュの人口密度を読み、平均して円の面積を掛ける（メッシュの中は均等と置く）
+function circlePop(lat,lon){
+  if(!JINRYU)return null;
+  const kmLat=111.32,kmLon=111.32*Math.cos(lat*Math.PI/180),meshArea=(30/3600*kmLat)*(45/3600*kmLon);
+  const pts=[[0,0]];for(let i=0;i<6;i++)pts.push([0.15*Math.cos(i*Math.PI/3),0.15*Math.sin(i*Math.PI/3)]);for(let i=0;i<12;i++)pts.push([0.28*Math.cos(i*Math.PI/6),0.28*Math.sin(i*Math.PI/6)]);
+  const sum=[0,0,0];let hit=0;
+  for(const[dx,dy]of pts){const m=JINRYU[meshCode(lat+dy/kmLat,lon+dx/kmLon)];if(m){hit++;for(let i=0;i<3;i++)sum[i]+=m[i];}}
+  if(!hit)return null;
+  const k=0.2827/meshArea/pts.length,c=JINRYU[meshCode(lat,lon)]||[0,0,0];
+  return{wd:sum[0]*k,hd:sum[1]*k,night:sum[2]*k,mesh:meshCode(lat,lon),meshWd:c[0],meshHd:c[1],meshNight:c[2]};
+}
+
+/* ========== 小道具 ========== */
+const $=id=>document.getElementById(id);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+function hav(a,b,c,d){const R=6371000,r=Math.PI/180,x=(c-a)*r,y=(d-b)*r,h=Math.sin(x/2)**2+Math.cos(a*r)*Math.cos(c*r)*Math.sin(y/2)**2;return 2*R*Math.asin(Math.sqrt(h));}
+function mulberry32(a){return function(){a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296;};}
+const man=y=>(y/1e4).toLocaleString("ja-JP",{maximumFractionDigits:0})+"万円";
+const hourLabel=h=>h>=24?"翌"+(h-24)+"時":h+"時";
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+function lsGet(k){try{return JSON.parse(localStorage.getItem(k));}catch(e){return null;}}
+function lsSet(k,v){try{localStorage.setItem(k,JSON.stringify(v));}catch(e){try{Object.keys(localStorage).filter(x=>x.startsWith("ov:")).forEach(x=>localStorage.removeItem(x));localStorage.setItem(k,JSON.stringify(v));}catch(e2){}}}
+function nearStations(lat,lon,radius){
+  const out=[];for(const s of KSJ_ST){if(Math.abs(s[1]-lat)>0.03||Math.abs(s[2]-lon)>0.04)continue;const d=hav(lat,lon,s[1],s[2]);if(d<=radius)out.push({name:s[0],lat:s[1],lon:s[2],rid:s[3],year:s[4],d:Math.round(d)});}
+  return out.sort((a,b)=>a.d-b.d);
+}
+function nearChika(lat,lon){
+  const k=Math.cos(lat*Math.PI/180),top=[];
+  for(const c of KSJ_L01){const q=(c[0]-lat)**2+((c[1]-lon)*k)**2;if(top.length<3||q<top[2].q){top.push({q,c});top.sort((a,b)=>a.q-b.q);if(top.length>3)top.pop();}}
+  const pts=top.map(t=>({d:Math.round(hav(lat,lon,t.c[0],t.c[1])),price:t.c[2],use:t.c[3],far:t.c[4]||200,zone:t.c[5],addr:t.c[6]}));
+  const near=pts.filter(p=>p.d<=600);return near.length?near:pts.slice(0,1);
+}
+
+/* ========== 時間帯カーブ（6時〜翌5時） ========== */
+const CURVES={
+  lunch:{name:"昼集中型（オフィス街）",peaks:[[12.3,1,0.9],[19,0.35,1.5]],base:0.02},
+  downtown:{name:"昼夜＋深夜型（繁華街）",peaks:[[12.5,0.7,1.1],[19.5,0.9,1.8],[24.5,0.55,1.8]],base:0.03},
+  residential:{name:"土日型（住宅街）",peaks:[[12.5,0.75,1.2],[19,0.85,1.6]],base:0.03},
+  commercial:{name:"昼夜型（商業エリア）",peaks:[[13,0.9,1.5],[19,0.8,1.8]],base:0.12},
+  student:{name:"昼と夕方型（学生街）",peaks:[[12.3,0.9,1.0],[18,0.7,1.8],[21.5,0.3,1.5]],base:0.03},
+  mixed:{name:"標準型（混在）",peaks:[[12.5,0.85,1.2],[19.2,0.8,1.7],[23,0.15,1.5]],base:0.04}
+};
+const curveCache={};
+function curveWeights(key){
+  if(curveCache[key])return curveCache[key];
+  const c=CURVES[key]||CURVES.mixed,w=[];let s=0;
+  for(let h=6;h<30;h++){let v=(h>=10&&h<24)?c.base:c.base*0.3;for(const[p,a,sd]of c.peaks)v+=a*Math.exp(-((h+0.5-p)**2)/(2*sd*sd));w[h]=v;s+=v;}
+  for(let h=6;h<30;h++)w[h]/=s;
+  return curveCache[key]=w;
+}
+
+/* ========== スライダーの定義 ========== */
+const SPEC=[
+ {g:"店のつくり"},
+ {id:"counter",l:"カウンター席",min:0,max:20,step:1,v:8,u:"席"},
+ {id:"t2",l:"2人テーブル",min:0,max:8,step:1,v:2,u:"卓"},
+ {id:"t4",l:"4人テーブル",min:0,max:6,step:1,v:1,u:"卓"},
+ {id:"area",l:"店舗面積",min:5,max:40,step:1,v:12,u:"坪"},
+ {g:"メニューとお金"},
+ {id:"price",l:"客単価",min:600,max:2000,step:10,v:950,u:"円"},
+ {id:"cogs",l:"原価率",min:20,max:45,step:1,v:32,u:"%"},
+ {id:"wage",l:"時給",min:1000,max:2000,step:10,v:1200,u:"円"},
+ {id:"utilRate",l:"水道光熱費（売上比）",min:3,max:10,step:0.5,v:6,u:"%"},
+ {id:"other",l:"そのほかの固定費（月）",min:0,max:60,step:1,v:15,u:"万円"},
+ {g:"オペレーション"},
+ {id:"kitchen",l:"キッチンの人数",min:1,max:5,step:1,v:1,u:"人"},
+ {id:"hall",l:"ホールの人数",min:0,max:5,step:1,v:1,u:"人"},
+ {id:"bowls",l:"1人が1時間に作れる数",min:15,max:50,step:1,v:22,u:"杯"},
+ {id:"eat",l:"食べる時間",min:10,max:40,step:1,v:18,u:"分"},
+ {id:"patience",l:"行列で待てる時間",min:0,max:40,step:1,v:15,u:"分"},
+ {id:"qmax",l:"並べる人数の上限",min:0,max:40,step:1,v:12,u:"人"},
+ {id:"open",l:"開店",min:6,max:17,step:1,v:11,fmt:hourLabel},
+ {id:"close",l:"閉店",min:14,max:29,step:1,v:22,fmt:hourLabel},
+ {g:"商圏（場所から自動セット。あとから動かせます）",auto:true},
+ {id:"rent",l:"月額家賃",min:5,max:250,step:1,v:30,u:"万円",auto:"rent"},
+ {id:"potential",l:"1日の来店ポテンシャル",min:10,max:1500,step:5,v:150,u:"人",auto:"potential"},
+ {id:"m1",l:"1人客の割合",min:0,max:100,step:1,v:50,u:"%",auto:"mix"},
+ {id:"m2",l:"2人組の割合",min:0,max:100,step:1,v:35,u:"%",auto:"mix"},
+ {id:"curve",l:"時間帯の来店カーブ",select:true,v:"mixed",auto:"curve"},
+ {id:"weekend",l:"土日の来店倍率",min:0.1,max:2,step:0.05,v:1.1,u:"倍",auto:"weekend"}
+];
+const S={loc:null,scan:null,est:null,auto:{rent:true,potential:true,mix:true,curve:true,weekend:true},areaTouched:false,seed:20261223};
+
+function buildControls(){
+  let h="";
+  for(const s of SPEC){
+    if(s.g){h+=`<h3>${esc(s.g)}${s.auto?' <button class="small" id="btnResetAuto" style="margin-left:8px">推定値に戻す</button>':""}</h3>`;continue;}
+    const badge=s.auto?`<span class="badge" data-auto="${s.auto}" data-for="${s.id}"></span>`:"";
+    if(s.select){
+      h+=`<div class="sl"><label for="${s.id}">${esc(s.l)}${badge}</label><select id="${s.id}"><option value="auto" disabled>この場所の推定（比率で混合）</option>${Object.entries(CURVES).map(([k,c])=>`<option value="${k}">${esc(c.name)}</option>`).join("")}</select><output></output></div>`;
+    }else{
+      h+=`<div class="sl"><label for="${s.id}">${esc(s.l)}${badge}</label><input type="range" id="${s.id}" min="${s.min}" max="${s.max}" step="${s.step}" value="${s.v}"><output id="o_${s.id}"></output></div>`;
+    }
+    if(s.id==="m2")h+=`<div class="sl"><label>4人組の割合</label><span class="note">100% から残りを自動で入れます</span><output id="o_m4"></output></div>`;
+    if(s.id==="curve")h+=`<div id="curvePrev"></div>`;
+  }
+  $("controls").innerHTML=h;
+  $("curve").value="mixed";
+  for(const s of SPEC){
+    if(!s.id)continue;
+    $(s.id).addEventListener("input",()=>{
+      if(s.auto)S.auto[s.auto]=false;
+      if(s.id==="area"){S.areaTouched=true;}
+      if(["counter","t2","t4"].includes(s.id)&&!S.areaTouched){$("area").value=clamp(Math.round(seats()*0.75),5,40);}
+      if(["counter","t2","t4","area"].includes(s.id)&&S.auto.rent&&S.est){$("rent").value=clamp(Math.round(S.est.tsubo*+$("area").value),5,250);}
+      if(s.id==="m1"&&+$("m1").value+ +$("m2").value>100)$("m2").value=100-+$("m1").value;
+      if(s.id==="m2"&&+$("m1").value+ +$("m2").value>100)$("m1").value=100-+$("m2").value;
+      render();
+    });
+  }
+  $("btnResetAuto").addEventListener("click",()=>{for(const k in S.auto)S.auto[k]=true;applyEstimate();render();});
+}
+const seats=()=>+$("counter").value+2*+$("t2").value+4*+$("t4").value;
+function getParams(){
+  const p={};for(const s of SPEC){if(!s.id)continue;p[s.id]=s.select?$(s.id).value:+$(s.id).value;}
+  p.m4=Math.max(0,100-p.m1-p.m2);p.seats=seats();
+  p.curveW=(p.curve==="auto"&&S.est)?S.est.curveW:null;if(p.curve==="auto"&&!S.est)p.curve="mixed";
+  if(p.close<=p.open)p.close=p.open+1;
+  return p;
+}
+function refreshLabels(){
+  for(const s of SPEC){if(!s.id||s.select)continue;const v=+$(s.id).value;$("o_"+s.id).textContent=s.fmt?s.fmt(v):v.toLocaleString("ja-JP")+(s.u||"");}
+  $("o_m4").textContent=Math.max(0,100-+$("m1").value-+$("m2").value)+"%";
+  $("o_area").textContent=$("area").value+"坪（"+seats()+"席）";
+  document.querySelectorAll(".badge[data-auto]").forEach(b=>{
+    if(!S.est){b.textContent="";b.className="badge";return;}
+    const a=S.auto[b.dataset.auto];b.textContent=a?"自動":"手動";b.className="badge "+(a?"auto":"manual");
+  });
+}
+
+/* ========== シミュレーション本体 ========== */
+function poisson(l,rnd){if(l<=0)return 0;const L=Math.exp(-l);let k=0,p=1;do{k++;p*=rnd();}while(p>L);return k-1;}
+function simulate(p,seed){
+  const rnd=mulberry32(seed),cw=p.curveW||curveWeights(p.curve),TICK=5;
+  const f1=p.m1/100,f2=p.m2/100,f4=p.m4/100,avgG=Math.max(1,f1+2*f2+4*f4);
+  const H={demand:Array(30).fill(0),served:Array(30).fill(0),lost:Array(30).fill(0)};
+  const days=[];let waitSum=0,waitN=0,foodWaitSum=0,occSum=0,occN=0,lostKitchen=0,lostSeat=0,peakOcc=0;
+  const hoursOpen=p.close-p.open;
+  let captured=0;for(let h=p.open;h<p.close;h++)captured+=cw[h]||0;
+  for(let d=0;d<30;d++){
+    const weekend=d%7>=5;
+    const dayDemand=p.potential*(weekend?p.weekend:1)*(0.85+0.3*rnd());
+    let cFree=p.counter,t2Free=p.t2,t4Free=p.t4,queue=[],seated=[],kq=[],kcap=0,served=0,lost=0,demand=0;
+    const perTick=p.kitchen*p.bowls*(p.hall>0?1:0.85)*TICK/60;
+    const alloc=n=>{
+      if(n===1){if(cFree>=1){cFree--;return{c:1};}if(t2Free){t2Free--;return{t2:1};}if(t4Free){t4Free--;return{t4:1};}return null;}
+      if(n===2){if(t2Free){t2Free--;return{t2:1};}if(cFree>=2){cFree-=2;return{c:2};}if(t4Free){t4Free--;return{t4:1};}return null;}
+      if(t4Free){t4Free--;return{t4:1};}if(t2Free>=2){t2Free-=2;return{t2:2};}if(cFree>=4){cFree-=4;return{c:4};}return null;
+    };
+    const lose=(g,h)=>{lost+=g.size;H.lost[h]+=g.size;let kw=0;for(const x of kq)kw+=x.size;if(kw>perTick*2)lostKitchen+=g.size;else lostSeat+=g.size;};
+    const end=p.close*60;
+    for(let t=p.open*60;t<end+45;t+=TICK){
+      const h=Math.min(29,Math.floor(t/60));
+      if(t<end-10){
+        const n=poisson(dayDemand*(cw[h]||0)*(TICK/60)/avgG,rnd);
+        for(let i=0;i<n;i++){
+          const r=rnd(),size=r<f1?1:(r<f1+f2?2:4);demand+=size;H.demand[h]+=size;
+          let qp=0;for(const x of queue)qp+=x.size;
+          const g={size,t};
+          if(qp+size>p.qmax&&!(qp===0&&canSeatNow(size)))lose(g,h);else queue.push(g);
+        }
+      }
+      for(let i=seated.length-1;i>=0;i--){const g=seated[i];if(g.leave!=null&&g.leave<=t){const r=g.res;if(r.c)cFree+=r.c;if(r.t2)t2Free+=r.t2;if(r.t4)t4Free+=r.t4;seated.splice(i,1);}}
+      let seatCap=p.hall>0?p.hall*3:1;
+      for(let i=0;i<queue.length&&seatCap>0;){
+        const g=queue[i],r=(t<end)?alloc(g.size):null;
+        if(r){g.res=r;g.seatT=t;waitSum+=t-g.t;waitN++;queue.splice(i,1);kq.push(g);seated.push(g);seatCap--;}else i++;
+      }
+      for(let i=queue.length-1;i>=0;i--){if(t-queue[i].t>p.patience||t>=end){lose(queue[i],h);queue.splice(i,1);}}
+      kcap+=perTick;
+      while(kq.length&&kcap>=kq[0].size){const g=kq.shift();kcap-=g.size;const k=g.size===1?1:(g.size===2?1.2:1.4);g.leave=t+Math.max(TICK,Math.round(p.eat*k*(0.8+0.4*rnd())/TICK)*TICK);served+=g.size;H.served[h]+=g.size;foodWaitSum+=t-g.seatT;}
+      if(!kq.length)kcap=Math.min(kcap,perTick);
+      if(t<end){const used=(p.counter-cFree)+2*(p.t2-t2Free)+4*(p.t4-t4Free),o=p.seats?used/p.seats:0;occSum+=o;occN++;if(o>peakOcc)peakOcc=o;}
+    }
+    function canSeatNow(n){if(n===1)return cFree>=1||t2Free>0||t4Free>0;if(n===2)return t2Free>0||cFree>=2||t4Free>0;return t4Free>0||t2Free>=2||cFree>=4;}
+    const rev=served*p.price,cogs=rev*p.cogs/100,labor=(p.kitchen+p.hall)*p.wage*(hoursOpen+2),rent=p.rent*1e4/30,util=rev*p.utilRate/100,other=p.other*1e4/30;
+    days.push({weekend,demand,served,lost,rev,cogs,labor,rent,util,other,profit:rev-cogs-labor-rent-util-other});
+  }
+  const T={};for(const k of["demand","served","lost","rev","cogs","labor","rent","util","other","profit"])T[k]=days.reduce((a,x)=>a+x[k],0);
+  return{days,T,H,captured,avgWait:waitN?waitSum/waitN:0,avgFoodWait:waitN?foodWaitSum/waitN:0,occ:occN?occSum/occN:0,peakOcc,lostKitchen,lostSeat};
+}
+
+/* ========== グラフ（SVG） ========== */
+function svgDaily(days){
+  const W=600,Hh=150,pad=24,max=Math.max(1,...days.map(d=>Math.abs(d.profit))),bw=(W-pad*2)/days.length,mid=Hh/2;
+  let s=`<svg viewBox="0 0 ${W} ${Hh}" role="img" aria-label="1日ごとの営業利益"><line x1="${pad}" x2="${W-pad}" y1="${mid}" y2="${mid}" stroke="#bbb"/>`;
+  days.forEach((d,i)=>{const h=Math.abs(d.profit)/max*(mid-14),x=pad+i*bw+1.5,y=d.profit>=0?mid-h:mid;
+    s+=`<rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${(bw-3).toFixed(1)}" height="${Math.max(1,h).toFixed(1)}" rx="2" fill="${d.profit>=0?"#15803d":"#b91c1c"}" opacity="${d.weekend?1:0.6}"><title>${i+1}日目${d.weekend?"（土日）":""}：${man(d.profit)}</title></rect>`;});
+  s+=`<text x="${pad}" y="12" font-size="11" fill="#6d665d">＋${man(max)}</text><text x="${pad}" y="${Hh-3}" font-size="11" fill="#6d665d">−${man(max)}　濃い棒が土日</text></svg>`;
+  return s;
+}
+function svgHourly(r,p){
+  const W=600,Hh=170,pad=26,hs=[];for(let h=p.open;h<=Math.min(29,p.close);h++)hs.push(h);
+  const max=Math.max(1,...hs.map(h=>r.H.demand[h]/30)),bw=(W-pad*2)/hs.length,base=Hh-22;
+  let s=`<svg viewBox="0 0 ${W} ${Hh}" role="img" aria-label="時間帯ごとの来店">`;
+  hs.forEach((h,i)=>{const sv=r.H.served[h]/30,ls=r.H.lost[h]/30,x=pad+i*bw+2,hsv=sv/max*(base-16),hls=ls/max*(base-16);
+    s+=`<rect x="${x.toFixed(1)}" y="${(base-hsv).toFixed(1)}" width="${(bw-4).toFixed(1)}" height="${hsv.toFixed(1)}" fill="#c2410c"><title>${hourLabel(h)}台：提供 ${sv.toFixed(1)}人</title></rect>`;
+    s+=`<rect x="${x.toFixed(1)}" y="${(base-hsv-hls).toFixed(1)}" width="${(bw-4).toFixed(1)}" height="${hls.toFixed(1)}" fill="#9ca3af"><title>${hourLabel(h)}台：取りこぼし ${ls.toFixed(1)}人</title></rect>`;
+    s+=`<text x="${(x+(bw-4)/2).toFixed(1)}" y="${Hh-8}" font-size="10" text-anchor="middle" fill="#6d665d">${h>=24?h-24:h}</text>`;});
+  s+=`<text x="${pad}" y="11" font-size="11" fill="#6d665d">最大 ${max.toFixed(0)}人/時　■提供できた人　■取りこぼした人</text></svg>`;
+  return s.replace("■提供",'<tspan fill="#c2410c">■</tspan>提供').replace("■取り",'<tspan fill="#9ca3af">■</tspan>取り');
+}
+function svgBreakdown(T){
+  const parts=[["原価",T.cogs,"#f59e0b"],["人件費",T.labor,"#7c3aed"],["家賃",T.rent,"#1d4ed8"],["水道光熱",T.util,"#0891b2"],["そのほか",T.other,"#64748b"]];
+  if(T.profit>0)parts.push(["営業利益",T.profit,"#15803d"]);
+  const total=parts.reduce((a,x)=>a+x[1],0)||1,W=600;let x=0,s=`<svg viewBox="0 0 ${W} 30">`;
+  for(const[n,v,c]of parts){const w=v/total*W;s+=`<rect x="${x.toFixed(1)}" y="2" width="${Math.max(0,w-1).toFixed(1)}" height="26" fill="${c}"><title>${n} ${man(v)}</title></rect>`;x+=w;}
+  s+="</svg><div class='legend'>"+parts.map(([n,v,c])=>`<span><span class="dot" style="background:${c}"></span>${n} ${man(v)}</span>`).join("")+(T.profit<=0?`<span style="color:#b91c1c">営業利益 ${man(T.profit)}（赤字）</span>`:"")+"</div>";
+  return s;
+}
+function svgCurve(w,open,close){
+  const W=600,Hh=64,max=Math.max(...w.slice(6)),bw=W/24;let s=`<svg viewBox="0 0 ${W} ${Hh}" role="img" aria-label="来店カーブ">`;
+  for(let h=6;h<30;h++){const hh=w[h]/max*(Hh-16),on=h>=open&&h<close;s+=`<rect x="${((h-6)*bw+1).toFixed(1)}" y="${(Hh-14-hh).toFixed(1)}" width="${(bw-2).toFixed(1)}" height="${hh.toFixed(1)}" fill="${on?"#c2410c":"#d6d0c6"}"/>`;if(h%3===0)s+=`<text x="${((h-6)*bw+bw/2).toFixed(1)}" y="${Hh-2}" font-size="10" text-anchor="middle" fill="#6d665d">${h>=24?h-24:h}</text>`;}
+  return s+"</svg>";
+}
+function svgCumul(a,b){
+  const W=600,Hh=190,pad=30,ca=[],cb=[];let x=0,y=0;a.forEach(d=>{x+=d.profit;ca.push(x);});b.forEach(d=>{y+=d.profit;cb.push(y);});
+  const mx=Math.max(1,...ca,...cb),mn=Math.min(0,...ca,...cb),sy=v=>Hh-pad-(v-mn)/(mx-mn)*(Hh-pad*1.6),sx=i=>pad+i*(W-pad*2)/29;
+  const path=c=>c.map((v,i)=>(i?"L":"M")+sx(i).toFixed(1)+" "+sy(v).toFixed(1)).join("");
+  return `<svg viewBox="0 0 ${W} ${Hh}" role="img" aria-label="営業利益の積み上がり"><line x1="${pad}" x2="${W-pad}" y1="${sy(0)}" y2="${sy(0)}" stroke="#bbb"/>
+  <path d="${path(ca)}" fill="none" stroke="#c2410c" stroke-width="2.5"/><path d="${path(cb)}" fill="none" stroke="#1d4ed8" stroke-width="2.5"/>
+  <text x="${W-pad}" y="${sy(ca[29])-6}" font-size="12" text-anchor="end" fill="#c2410c">A ${man(ca[29])}</text><text x="${W-pad}" y="${sy(cb[29])+14}" font-size="12" text-anchor="end" fill="#1d4ed8">B ${man(cb[29])}</text>
+  <text x="${pad}" y="${Hh-6}" font-size="11" fill="#6d665d">1日目</text><text x="${W-pad}" y="${Hh-6}" font-size="11" text-anchor="end" fill="#6d665d">30日目</text></svg>`;
+}
+
+/* ========== 結果の表示 ========== */
+function diagnose(r,p){
+  const lostRate=r.T.demand?r.T.lost/r.T.demand:0;let msg;
+  if(lostRate<0.03)msg="取りこぼしはほとんどありません。いまの店の大きさと人数で、来たお客さんをほぼ受けきれています。売上を決めているのは来店ポテンシャル（立地）です。";
+  else if(r.lostKitchen>r.lostSeat)msg=`来店した人の ${(lostRate*100).toFixed(0)}% を取りこぼしています。主な理由は、作るのが追いつかないことです。キッチンの人数か「1人が1時間に作れる数」を上げると効きます。`;
+  else msg=`来店した人の ${(lostRate*100).toFixed(0)}% を取りこぼしています。主な理由は、席が空かないことです。席数を増やすか、食べる時間（回転）を短くすると効きます。`;
+  if(r.captured<0.8)msg+=` 営業時間は、1日の来店ポテンシャルの ${(r.captured*100).toFixed(0)}% の時間帯をカバーしています。`;
+  return msg;
+}
+function render(){
+  refreshLabels();saveSoon();
+  const p=getParams(),r=simulate(p,S.seed),T=r.T;
+  const k=(l,v,cls)=>`<div class="kpi"><div class="l">${l}</div><div class="v ${cls||""}">${v}</div></div>`;
+  $("kpis").innerHTML=k("売上",man(T.rev))+k("営業利益",man(T.profit),T.profit>=0?"good":"bad")+k("利益率",(T.rev?T.profit/T.rev*100:0).toFixed(1)+"%")+k("来店（提供）",Math.round(T.served/30)+"人/日")+k("取りこぼし",Math.round(T.lost/30)+"人/日")+k("平均の待ち時間",r.avgWait.toFixed(1)+"分")+k("席の稼働率",(r.occ*100).toFixed(0)+"%")+k("家賃比率",(T.rev?T.rent/T.rev*100:0).toFixed(1)+"%");
+  $("breakdown").innerHTML=svgBreakdown(T);
+  $("daily").innerHTML=svgDaily(r.days);
+  $("hourly").innerHTML=svgHourly(r,p);
+  $("diag").textContent=diagnose(r,p);
+  $("curvePrev").innerHTML=svgCurve(p.curveW||curveWeights(p.curve),p.open,p.close);
+}
+
+/* ========== 住所検索（Nominatim）とキャッシュ ========== */
+let lastNomi=0;
+async function fetchJson(url,ms){const ctl=new AbortController(),tm=setTimeout(()=>ctl.abort(),ms);try{const res=await fetch(url,{signal:ctl.signal});if(!res.ok)throw new Error(res.status);return await res.json();}finally{clearTimeout(tm);}}
+async function nomi(q){
+  try{const wait=1100-(Date.now()-lastNomi);if(wait>0)await sleep(wait);lastNomi=Date.now();
+    const j=await fetchJson("https://nominatim.openstreetmap.org/search?format=jsonv2&countrycodes=jp&limit=8&accept-language=ja&q="+encodeURIComponent(q),12000);
+    return j.map(x=>({lat:+x.lat,lon:+x.lon,label:x.display_name.replace(/, 日本$/,"")}));
+  }catch(e){return[];}
+}
+async function gsi(q){
+  try{const j=await fetchJson("https://msearch.gsi.go.jp/address-search/AddressSearch?q="+encodeURIComponent(q),10000);
+    return j.slice(0,5).map(x=>({lat:x.geometry.coordinates[1],lon:x.geometry.coordinates[0],label:x.properties.title}));
+  }catch(e){return[];}
+}
+const ADMIN="都道府県市区町村郡";
+// 「渋谷区初台駅前」→ 駅名「初台」と、その前の地名「渋谷区」に分ける。駅名は乗降客数データの駅名とぴったり合うものだけ使う
+function parseStation(q){
+  const s=q.replace(/[\s　]/g,"");
+  const m=s.match(/^(.+?)駅/);
+  if(!m){const t=s.replace(/(の路地裏|路地裏|付近|周辺|あたり|近く|前)$/,"");return ST_NAMES.has(t)?{name:t,admin:""}:null;}
+  const body=m[1];
+  if(ST_NAMES.has(body))return{name:body,admin:""};
+  for(let i=1;i<body.length;i++){if(ADMIN.includes(body[i-1])&&ST_NAMES.has(body.slice(i)))return{name:body.slice(i),admin:body.slice(0,i)};}
+  for(let i=1;i<body.length;i++){if(ST_NAMES.has(body.slice(i)))return{name:body.slice(i),admin:body.slice(0,i)};}
+  return{name:body,admin:""};
+}
+async function geocode(q){
+  q=q.trim();const key="geo2:"+q;const c=lsGet(key);
+  if(c&&Date.now()-c.ts<30*864e5)return{list:c.list,src:"cache"};
+  const done=(list,src)=>{if(list.length&&src!=="builtin")lsSet(key,{ts:Date.now(),list});return{list,src};};
+  const st=parseStation(q);
+  if(st){
+    const same=KSJ_ST.filter(x=>x[0]===st.name);
+    const toks=st.admin.match(new RegExp("[^"+ADMIN+"]+["+ADMIN+"]","g"))||[];
+    let r=await nomi((st.admin?st.admin+" ":"")+st.name+"駅");
+    r=r.filter(x=>x.label.includes(st.name)&&toks.every(t=>x.label.includes(t)));
+    if(same.length)r=r.filter(x=>same.some(k=>hav(x.lat,x.lon,k[1],k[2])<800));
+    if(r.length){// 同じ駅の出入口がいくつも返るので、駅ごとに1つにまとめる
+      const uniq=[];for(const x of r){if(!uniq.some(u=>hav(u.lat,u.lon,x.lat,x.lon)<800))uniq.push(x);}
+      return done(uniq,"nominatim");
+    }
+    if(same.length)return done(same.map(k=>({lat:k[1],lon:k[2],label:k[0]+"駅（乗降客数データの位置。1日 "+k[3].toLocaleString("ja-JP")+"人）"})),"builtin");
+  }
+  const addressLike=/[0-9０-９]|丁目|番地|[市区町村]/.test(q);
+  const order=addressLike?[gsi,nomi]:[nomi,gsi];
+  for(const fn of order){
+    let r=await fn(q);
+    if(fn===gsi){// 国土地理院の検索は関係のない地名も返すことがあるので、入力と地名が重なるものだけ使う
+      const core=q.replace(/[\s　]/g,"").replace(/^.+?[都道府県]/,"").slice(0,2);r=r.filter(x=>x.label.includes(core));}
+    if(r.length)return done(r,fn===gsi?"gsi":"nominatim");
+  }
+  return{list:[],src:"none"};
+}
+
+/* ========== 周辺スキャン（Overpass）・フォールバック・キャッシュ ========== */
+const OVERPASS=[["https://overpass-api.de/api/interpreter",22],["https://maps.mail.ru/osm/tools/overpass/api/interpreter",30],["https://overpass.private.coffee/api/interpreter",10],["https://overpass.kumi.systems/api/interpreter",10],["https://overpass-api.de/api/interpreter",20]];
+const FOOD=new Set(["restaurant","fast_food","cafe","bar","pub","food_court"]),SCHOOL=new Set(["school","university","college","kindergarten"]),HOME=new Set(["residential","apartments","house","detached","dormitory"]);
+const RAMEN=/ラーメン|らーめん|らあめん|らぁめん|中華そば|つけ麺|つけめん|拉麺|麺屋|麺処|麺や|担々麺|担担麺|油そば|まぜそば|家系/;
+function overpassQuery(lat,lon){
+  const a=`(around:300,${lat},${lon})`;
+  return `[out:json][timeout:20];(nwr${a}[amenity~"^(restaurant|fast_food|cafe|bar|pub|food_court|school|university|college|kindergarten)$"];nwr${a}[shop];nwr${a}[office];nwr${a}[building~"^(office|commercial|retail|residential|apartments|house|detached|dormitory)$"];way${a}[landuse~"^(residential|commercial|retail)$"];node(around:1500,${lat},${lon})[railway~"^(station|halt)$"];);out center tags;`;
+}
+function parseOverpass(els,lat,lon){
+  const c={ramen:0,food:0,night:0,shop:0,office:0,school:0,home:0,luRes:0,luCom:0},items=[],st={};
+  for(const e of els){
+    const t=e.tags||{},la=e.lat!=null?e.lat:(e.center&&e.center.lat),lo=e.lon!=null?e.lon:(e.center&&e.center.lon);if(la==null)continue;
+    const d=hav(lat,lon,la,lo),name=t.name||"",P=(cat)=>items.push([+la.toFixed(5),+lo.toFixed(5),cat,name.slice(0,30)]);
+    if(t.railway==="station"||t.railway==="halt"){const key=name||"駅";if(!st[key]||d<st[key].d)st[key]={name:key,d:Math.round(d),lat:la,lon:lo};continue;}
+    if(t.landuse&&!t.amenity&&!t.shop&&!t.office&&!t.building){if(t.landuse==="residential")c.luRes++;else c.luCom++;continue;}
+    if(d>330)continue;
+    const a=t.amenity,b=t.building;
+    if(FOOD.has(a)){c.food++;const ram=/ramen/.test(t.cuisine||"")||RAMEN.test(name);if(ram)c.ramen++;if(a==="bar"||a==="pub"||/izakaya/.test(t.cuisine||""))c.night++;P(ram?"ramen":"food");}
+    else if(SCHOOL.has(a)){c.school+=(a==="university"||a==="college")?2:1;P("school");}
+    else if(t.shop){c.shop++;P("shop");}
+    else if(t.office||b==="office"||b==="commercial"){c.office++;P("office");}
+    else if(b==="retail"){c.shop++;P("shop");}
+    else if(HOME.has(b)){c.home++;P("home");}
+  }
+  const stations=Object.values(st).sort((x,y)=>x.d-y.d).slice(0,8);
+  return{c,items,stations};
+}
+function fallbackScan(lat,lon){
+  const ks=nearStations(lat,lon,1500),lp=nearChika(lat,lon)[0];let eff=0;for(const s of ks)eff+=s.rid*Math.exp(-s.d/300);
+  const com=!!lp&&lp.use==="商業地",resi=!lp||lp.use==="住宅地";
+  const food=Math.round(clamp(Math.sqrt(eff/1e4)*22,5,420)*(com?1:0.4));
+  const c={ramen:Math.round(food*0.07),food,night:Math.round(food*0.2),shop:Math.round(food*0.7),office:Math.round(food*(com&&lp.far>=600?0.4:0.08)),school:1,home:resi?200:10,luRes:resi?3:0,luCom:0};
+  return{c,noImplicit:!resi,items:[],stations:ks.slice(0,8).map(s=>({name:s.name,d:s.d,lat:s.lat,lon:s.lon})),src:"fallback"};
+}
+const inflight={};let lastOv=0;
+async function scanArea(lat,lon,force){
+  const key="ov:"+lat.toFixed(4)+","+lon.toFixed(4);
+  const c=lsGet(key);
+  if(!force&&c&&Date.now()-c.ts<7*864e5)return Object.assign({},c.scan,{src:"cache",ts:c.ts});
+  if(inflight[key])return inflight[key];
+  inflight[key]=(async()=>{
+    const body="data="+encodeURIComponent(overpassQuery(lat,lon));
+    for(const[ep,sec]of OVERPASS){
+      try{
+        const wait=1200-(Date.now()-lastOv);if(wait>0)await sleep(wait);lastOv=Date.now();
+        const ctl=new AbortController(),tm=setTimeout(()=>ctl.abort(),sec*1000);
+        const res=await fetch(ep,{method:"POST",body,headers:{"Content-Type":"application/x-www-form-urlencoded"},signal:ctl.signal});
+        clearTimeout(tm);if(!res.ok)throw new Error("HTTP "+res.status);
+        const j=JSON.parse(await res.text());if(!j||!Array.isArray(j.elements))throw new Error("形式が違います");
+        const scan=parseOverpass(j.elements,lat,lon);scan.src="overpass";scan.ts=Date.now();
+        lsSet(key,{ts:scan.ts,scan});
+        return scan;
+      }catch(e){console.warn("Overpass 失敗",ep,e.message);}
+    }
+    if(c)return Object.assign({},c.scan,{src:"stale",ts:c.ts});
+    return fallbackScan(lat,lon);
+  })();
+  try{return await inflight[key];}finally{delete inflight[key];}
+}
+
+/* ========== 商圏パラメータへの変換 ========== */
+/* RENT_FIT = 募集賃料に合わせた家賃の式（tools/fit_rent.py が data/rent.js に書き出す） */
+const RF=window.RENT_FIT||{a:352.1,b:0.279,range:[2430000,15300000],n:13,errAvg:17,errMax:47,errMaxArea:"栄",issue:"2026年度上期"};
+const RENT_A=RF.a,RENT_B=RF.b,RENT_RANGE=RF.range,EAT_OUT=0.30;
+const RENT_RANGE_TXT="地価"+Math.round(RF.range[0]/1e4).toLocaleString("ja-JP")+"万〜"+Math.round(RF.range[1]/1e4).toLocaleString("ja-JP")+"万円/㎡";
+const TYPE={off:"オフィス街",com:"商業エリア",res:"住宅街",sch:"学生街",dt:"繁華街"};
+const SHORT={off:"オフィス",com:"商業",res:"住宅",sch:"学生",dt:"繁華街"};
+const MIX={off:[65,28,7],com:[45,38,17],res:[40,35,25],sch:[50,38,12],dt:[45,40,15]};
+const WK={off:0.45,com:1.3,res:1.4,sch:0.8,dt:1.2};
+const CURVE_OF={off:"lunch",com:"commercial",res:"residential",sch:"student",dt:"downtown"};
+function estimate(lat,lon,scan,area){
+  const c=scan.c;
+  const act=c.food+c.shop+c.office*2;
+  const sc={off:c.office*5,com:c.shop+c.food*0.5,sch:c.school*6,res:Math.min(c.home,300)+c.luRes*10+(scan.noImplicit?0:Math.max(0,350-act)*0.6)};
+  const tot=(sc.off+sc.com+sc.sch+sc.res)||1,sh={};for(const k in sc)sh[k]=sc[k]/tot;
+  // 人流データがある場所は、住宅の比率を「深夜にいる人 ÷ 昼にいる人」から出す（地図の建物の登録数に頼らない）
+  const jp=circlePop(lat,lon);
+  if(jp&&jp.wd>0){const rr=jp.night/jp.wd,rs=rr/(rr+1),rest=(sc.off+sc.com+sc.sch)||1;sh.res=rs;for(const k of["off","com","sch"])sh[k]=sc[k]/rest*(1-rs);}
+  // 夜の店が多いほど、商業の分を「繁華街」として扱う
+  const dtFrac=clamp((c.night-20)/60,0,1);
+  const w={off:sh.off,sch:sh.sch,res:sh.res,com:sh.com*(1-dtFrac),dt:sh.com*dtFrac};
+  const order=Object.keys(w).sort((a,b)=>w[b]-w[a]),main=order[0];
+  let label=TYPE[main];
+  const comMain=main==="com"||main==="dt",cand={off:w.off,sch:w.sch,res:w.res};if(!comMain)cand.com=w.com+w.dt;delete cand[main];
+  const sec=Object.keys(cand).sort((a,b)=>cand[b]-cand[a])[0];if(sec&&cand[sec]>=0.2)label+="＆"+SHORT[sec];
+  // 客層・土日・カーブは、比率で混ぜる
+  let m=[0,0,0],wk=0;const curveW=[];for(let h=6;h<30;h++)curveW[h]=0;
+  for(const k in w){for(let i=0;i<3;i++)m[i]+=MIX[k][i]*w[k];wk+=WK[k]*w[k];const cw=curveWeights(CURVE_OF[k]);for(let h=6;h<30;h++)curveW[h]+=cw[h]*w[k];}
+  const m1=Math.round(m[0]),m2=Math.round(m[1]);
+  const curve="auto",curveMain=CURVE_OF[main];
+  // 駅：距離は地図データ、乗降客数は国土数値情報
+  const ks=nearStations(lat,lon,1500);let eff=0;for(const k of ks){k.w=k.rid*Math.exp(-k.d/300);eff+=k.w;}
+  const topSt=ks.slice().sort((a,b)=>b.w-a.w).slice(0,3);
+  const ns=scan.stations[0]||(ks[0]?{name:ks[0].name,d:ks[0].d}:null),sd=ns?ns.d:1500,walk=Math.max(1,Math.ceil(sd/80));
+  // 家賃：近くの地価公示（円/㎡）と容積率から換算
+  const lp=nearChika(lat,lon);let ws=0,price=0,far=0;for(const p of lp){const wgt=1/Math.max(30,p.d)**2;ws+=wgt;price+=wgt*p.price;far+=wgt*p.far;}
+  price=ws?price/ws:0;far=ws?far/ws:200;
+  // 坪単価(円) = 352.1 × 地価^0.279。アットホームの13エリアの募集賃料（飲食店可）に合わせた式（tools/fit_rent.py）
+  const tsubo=price>0?RENT_A*Math.pow(price,RENT_B)/1e4:1,rentOut=price<RENT_RANGE[0]||price>RENT_RANGE[1];
+  // 来店ポテンシャル
+  const lunchPlaces=Math.max(0,c.food-c.night),lunchShare=curveW[11]+curveW[12]+curveW[13]+curveW[14];
+  const share=2/((lunchPlaces-Math.min(c.ramen,lunchPlaces))+2*c.ramen+2);
+  let foot=0,split=0,potential,fs=0,lunch=0,noSt=false;
+  if(jp&&jp.wd>0){
+    fs=0.6+0.8*Math.exp(-sd/250);lunch=jp.wd*fs*EAT_OUT*share;potential=lunch/lunchShare;
+  }else{// 人流データがない場所は、駅の乗降客数から出す
+    const footRaw=60*Math.sqrt(eff);noSt=footRaw<1500;foot=Math.max(1500,footRaw)*(1+0.15*sh.com+0.1*sh.off);
+    split=1+c.ramen*0.08+(c.food-c.ramen)*0.01;potential=foot*0.03/split;
+  }
+  const wkReal=(jp&&jp.wd>0)?clamp(jp.hd/jp.wd,0.1,2):wk;
+  return{sh,w,label,main,curveW,curveMain,m1,m2,m4:100-m1-m2,weekend:Math.round(wkReal*20)/20,curve,ns,sd,walk,ks:topSt,eff,lp,price,far,rentOut,noSt,tsubo,rent:tsubo*area,jp,fs,lunch,lunchShare,lunchPlaces,share,foot,split,potential:Math.max(10,Math.round(potential/5)*5),c};
+}
+function srcText(scan){
+  if(scan.src==="overpass")return"実データを取得しました（OpenStreetMap）。";
+  if(scan.src==="cache")return"実データ（保存してあった結果。取得日 "+new Date(scan.ts).toLocaleDateString("ja-JP")+"）を使っています。";
+  if(scan.src==="stale")return"通信に失敗したため、以前に保存した実データ（"+new Date(scan.ts).toLocaleDateString("ja-JP")+"）を使っています。";
+  return"地図の実データ（競合・施設）の取得に失敗したため、競合と施設の数は乗降客数と地価公示からの概算です。取り直せます。";
+}
+function evidenceHtml(e,scan,short){
+  const c=e.c,pct=k=>Math.round(e.sh[k]*100);
+  const chips=[`半径300mに飲食店 ${c.food}軒（うちラーメン店 ${c.ramen}軒）`,e.ns?`最寄り駅：${esc(e.ns.name)} 徒歩${e.walk}分（${e.sd}m）`:"1.5km以内に駅なし",`${e.label}判定`];
+  let h=`<div class="chips">${chips.map(x=>`<span class="chip">${x}</span>`).join("")}<span class="chip gray">オフィス ${pct("off")}%・商業 ${pct("com")}%・住宅 ${pct("res")}%・学校 ${pct("sch")}%</span></div>`;
+  if(short)return h;
+  h+=`<table>
+  <tr><th>自動セットした値</th><th class="num">値</th><th>推定の根拠</th></tr>
+  <tr><td>月額家賃</td><td class="num">${Math.round(e.rent)}万円</td><td>推定坪単価 ${e.tsubo.toFixed(2)}万円 × ${$("area").value}坪。<small>地価公示（${L01_YEAR}年）近くの${e.lp.length}地点の平均 ${Math.round(e.price/1e4).toLocaleString("ja-JP")}万円/㎡を、実際の募集賃料（飲食店可、${RF.n}エリア）に合わせた式で換算。${e.lp.map(p=>esc(p.addr)+"（"+p.use+"、"+Math.round(p.price/1e4).toLocaleString("ja-JP")+"万円/㎡、"+p.d+"m）").join("、")}${e.rentOut?"。式を合わせた範囲（"+RENT_RANGE_TXT+"）の外なので、差が大きくなることがあります":""}</small></td></tr>
+  <tr><td>1日の来店ポテンシャル</td><td class="num">${e.potential}人</td><td>${e.jp&&e.jp.wd>0?`平日の昼に半径300mにいる人 約${(Math.round(e.jp.wd/100)*100).toLocaleString("ja-JP")}人 × 駅からの近さ ${e.fs.toFixed(2)} × 外で昼を食べる人 30% × この店の取り分 1/${(1/e.share).toFixed(0)} ＝ 昼の客 約${Math.round(e.lunch)}人。これを昼（11〜14時台）の割合 ${(e.lunchShare*100).toFixed(0)}% で割って1日分に。<small>人流データ（${JINRYU_YEAR}年平均）：このメッシュの平日昼 ${e.jp.meshWd.toLocaleString("ja-JP")}人。昼に開いている飲食店 ${e.lunchPlaces}軒（うちラーメン店 ${c.ramen}軒）。駅の乗降客数：${e.ks.length?e.ks.slice(0,2).map(k=>esc(k.name)+" "+k.rid.toLocaleString("ja-JP")+"人/日").join("、"):"なし"}</small>`:`店前の人通り 約${(Math.round(e.foot/100)*100).toLocaleString("ja-JP")}人 × 3% ÷ 競合の分散 ${e.split.toFixed(1)}。<small>この場所は人流データがないため、駅の乗降客数から出しています。${e.ks.length?e.ks.map(k=>esc(k.name)+" "+k.rid.toLocaleString("ja-JP")+"人/日（"+k.year+"年、"+k.d+"m）").join("、"):"1.5km以内に乗降客数のある駅がありません"}</small>`}</td></tr>
+  <tr><td>客層比率</td><td class="num">${e.m1}：${e.m2}：${e.m4}</td><td>1人客：2人組：4人組。<small>オフィスが多いほど1人客、住宅が多いほどグループが増えます</small></td></tr>
+  <tr><td>時間帯の来店カーブ</td><td class="num">${esc(CURVES[e.curveMain].name.replace(/（.*/,""))}寄り</td><td>${e.label}判定。<small>オフィス街は昼集中、繁華街は昼夜＋深夜、住宅街は土日型を、比率で混ぜています。夜の店（バー・居酒屋など）${c.night}軒</small></td></tr>
+  <tr><td>土日の来店倍率</td><td class="num">${e.weekend.toFixed(2)}倍</td><td>${e.jp&&e.jp.wd>0?`休日の昼 約${(Math.round(e.jp.hd/100)*100).toLocaleString("ja-JP")}人 ÷ 平日の昼 約${(Math.round(e.jp.wd/100)*100).toLocaleString("ja-JP")}人。<small>人流データ（${JINRYU_YEAR}年平均、半径300mの中）</small>`:"<small>オフィス 0.45、商業 1.3、住宅 1.4、学生街 0.8、繁華街 1.2 を比率で混ぜた値</small>"}</td></tr>
+  </table>
+  <p class="note">出どころ：人数は「全国の人流オープンデータ ${JINRYU_YEAR}年」、乗降客数と地価は「国土数値情報（駅別乗降客数データ ${ST_YEAR}年・地価公示データ ${L01_YEAR}年）」（どちらも国土交通省）。募集賃料はアットホーム「貸店舗の募集動向 ${esc(RF.issue)}」。競合・駅までの距離・施設は OpenStreetMap。${e.lp[0]&&e.lp[0].d>600?"近く600m以内に地価公示の地点がないため、いちばん近い地点（"+e.lp[0].d+"m先）を使っています。":""}${e.noSt?"駅の乗降客数が少ない場所のため、人通りは下限の1,500人で計算しています。":""}<br>内訳：お店 ${c.shop}、オフィス ${c.office}、学校 ${c.school}、夜の店 ${c.night}。${e.jp&&e.jp.wd>0?"住宅の比率は、深夜にいる人 約"+(Math.round(e.jp.night/100)*100).toLocaleString("ja-JP")+"人 ÷ 昼にいる人から出しています。":""}</p>`;
+  return h;
+}
+function applyEstimate(){
+  const e=S.est;if(!e)return;
+  e.rent=e.tsubo*+$("area").value;
+  if(S.auto.rent)$("rent").value=clamp(Math.round(e.rent),5,250);
+  if(S.auto.potential)$("potential").value=clamp(e.potential,10,1500);
+  if(S.auto.mix){$("m1").value=e.m1;$("m2").value=e.m2;}
+  const ao=$("curve").querySelector('option[value="auto"]');ao.disabled=false;ao.textContent="この場所の推定（"+CURVES[e.curveMain].name.replace(/（.*/,"")+"寄りの混合）";
+  if(S.auto.curve)$("curve").value="auto";
+  if(S.auto.weekend)$("weekend").value=e.weekend;
+}
+
+/* ========== 地図 ========== */
+const COLORS={ramen:"#dc2626",food:"#f59e0b",station:"#1d4ed8",office:"#7c3aed",shop:"#16a34a",school:"#db2777",home:"#64748b"};
+const CATNAME={ramen:"ラーメン店",food:"飲食店",station:"駅",office:"オフィス",shop:"お店・商業施設",school:"学校",home:"住宅"};
+let map,pin,circle,poiLayer;
+function drawPois(layer,scan){
+  layer.clearLayers();
+  const order={home:0,shop:1,office:2,school:3,food:4,ramen:5};
+  scan.items.slice().sort((a,b)=>order[a[2]]-order[b[2]]).forEach(it=>{
+    const big=it[2]==="ramen";
+    L.circleMarker([it[0],it[1]],{radius:big?7:4,color:"#fff",weight:big?1.5:0.8,fillColor:COLORS[it[2]],fillOpacity:big?0.95:0.8}).bindPopup(`<b>${esc(it[3]||"（名前なし）")}</b><br>${CATNAME[it[2]]}`).addTo(layer);
+  });
+  scan.stations.forEach(s=>L.circleMarker([s.lat,s.lon],{radius:9,color:"#fff",weight:2,fillColor:COLORS.station,fillOpacity:1}).bindPopup(`<b>${esc(s.name)}</b><br>駅（ここから ${s.d}m）`).addTo(layer));
+}
+function initMap(){
+  if(!window.L){$("map").innerHTML='<p style="padding:16px">地図の部品を読み込めませんでした。通信がつながると地図が出ます。シミュレーションは下でそのまま使えます。</p>';return;}
+  map=L.map("map",{preferCanvas:true}).setView([35.6812,139.7671],12);
+  L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png",{maxZoom:19,attribution:'&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'}).addTo(map);
+  poiLayer=L.layerGroup().addTo(map);
+  map.on("click",ev=>{
+    const div=document.createElement("div");div.className="pop";div.innerHTML="この場所にピンを打ち直します。<br>";
+    const b=document.createElement("button");b.className="primary small";b.textContent="ここに出店する";
+    b.onclick=()=>{map.closePopup();setLocation(ev.latlng.lat,ev.latlng.lng,"地図で選んだ場所");};
+    div.appendChild(b);L.popup().setLatLng(ev.latlng).setContent(div).openOn(map);
+  });
+}
+async function setLocation(lat,lon,label,force){
+  S.loc={lat,lon,label};
+  if(map){
+    if(!pin){pin=L.marker([lat,lon],{draggable:true}).addTo(map);pin.on("dragend",()=>{const p=pin.getLatLng();setLocation(p.lat,p.lng,"地図で選んだ場所");});circle=L.circle([lat,lon],{radius:300,color:"#c2410c",weight:2,fillOpacity:0.06}).addTo(map);}
+    pin.setLatLng([lat,lon]);circle.setLatLng([lat,lon]);map.fitBounds(L.latLng(lat,lon).toBounds(680));
+  }
+  const st=$("scanStatus");st.className="status";st.textContent="まわりのデータを取得しています…（数秒〜30秒ほど。混んでいる時は1〜2分かかります）";
+  const scan=await scanArea(lat,lon,force);
+  if(!S.loc||S.loc.lat!==lat||S.loc.lon!==lon)return;
+  S.scan=scan;S.est=estimate(lat,lon,scan,+$("area").value);
+  for(const k in S.auto)S.auto[k]=true;
+  applyEstimate();
+  st.className="status"+(scan.src==="fallback"||scan.src==="stale"?" warn":"");
+  st.innerHTML=`<b>${esc(label)}</b>：${srcText(scan)} `;
+  const rb=document.createElement("button");rb.className="small";rb.textContent=scan.src==="overpass"?"取り直す":"もう一度取得する";rb.onclick=()=>setLocation(lat,lon,label,true);st.appendChild(rb);
+  if(map)drawPois(poiLayer,scan);
+  renderEvidence();render();
+}
+function renderEvidence(){
+  if(!S.est){$("evidence").innerHTML="";return;}
+  $("evidence").innerHTML=evidenceHtml(S.est,S.scan)+`<div class="row"><button class="small" id="toA">この場所を対決のAに入れる</button><button class="small" id="toB">この場所を対決のBに入れる</button></div>`;
+  $("toA").onclick=()=>duelSet(0,S.loc.lat,S.loc.lon,S.loc.label);
+  $("toB").onclick=()=>duelSet(1,S.loc.lat,S.loc.lon,S.loc.label);
+}
+async function doSearch(q,onPick,candEl,statusEl){
+  q=q.trim();if(!q)return;
+  statusEl.className="status";statusEl.textContent="場所を探しています…";candEl.innerHTML="";
+  const{list,src}=await geocode(q);
+  if(!list.length){statusEl.className="status warn";statusEl.textContent="場所が見つかりませんでした。駅名や住所を変えて試すか、地図をクリックしてください。";return;}
+  statusEl.textContent=src==="builtin"?"地図の住所検索で見つからなかったため、乗降客数データの駅の位置を使います。":"";
+  if(list.length>1){
+    list.slice(1).forEach(x=>{const b=document.createElement("button");b.textContent="ほかの候補："+x.label;b.onclick=()=>{candEl.innerHTML="";onPick(x.lat,x.lon,x.label.split(",").slice(0,4).join(" "));};candEl.appendChild(b);});
+  }
+  onPick(list[0].lat,list[0].lon,q);
+}
+
+/* ========== 立地対決 ========== */
+const D=[{},{}];
+function buildDuel(){
+  [0,1].forEach(i=>{
+    const n=i?"B":"A";
+    $("slot"+i).innerHTML=`<h4>立地${n}</h4>
+    <div class="search"><input id="dq${i}" type="text" placeholder="住所・駅名" autocomplete="off"><button id="dbtn${i}">検索</button></div>
+    <div class="cands" id="dcand${i}"></div>
+    <div class="minimap" id="dmap${i}"></div>
+    <div class="status" id="dst${i}">場所を入れてください。小さい地図をクリックして場所を動かせます。</div>
+    <div id="dev${i}"></div>`;
+    $("dbtn"+i).onclick=()=>doSearch($("dq"+i).value,(la,lo,lb)=>duelSet(i,la,lo,lb),$("dcand"+i),$("dst"+i));
+    $("dq"+i).addEventListener("keydown",e=>{if(e.key==="Enter"&&!e.isComposing)$("dbtn"+i).click();});
+    if(window.L){
+      const m=L.map("dmap"+i,{preferCanvas:true,attributionControl:false,zoomControl:false}).setView([35.6812,139.7671],11);
+      L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png",{maxZoom:19}).addTo(m);
+      D[i].map=m;D[i].layer=L.layerGroup().addTo(m);
+      m.on("click",ev=>duelSet(i,ev.latlng.lat,ev.latlng.lng,(D[i].label||"立地"+n).replace(/（位置を調整）$/,"")+"（位置を調整）"));
+    }
+  });
+}
+async function duelSet(i,lat,lon,label){
+  const d=D[i];d.lat=lat;d.lon=lon;d.label=label;d.est=null;$("dq"+i).value=label.replace(/（位置を調整）$/,"");
+  $("dst"+i).className="status";$("dst"+i).textContent="まわりのデータを取得しています…";$("btnDuel").disabled=true;
+  if(d.map){d.map.invalidateSize();d.map.setView([lat,lon],16);if(!d.pin){d.pin=L.marker([lat,lon]).addTo(d.map);d.circle=L.circle([lat,lon],{radius:300,color:i?"#1d4ed8":"#c2410c",weight:2,fillOpacity:0.06}).addTo(d.map);}d.pin.setLatLng([lat,lon]);d.circle.setLatLng([lat,lon]);}
+  const scan=await scanArea(lat,lon);
+  if(d.lat!==lat||d.lon!==lon)return;
+  d.scan=scan;d.est=estimate(lat,lon,scan,+$("area").value);
+  if(d.map)drawPois(d.layer,scan);
+  $("dst"+i).className="status"+(scan.src==="fallback"||scan.src==="stale"?" warn":"");
+  $("dst"+i).textContent=label+"："+srcText(scan);
+  $("dev"+i).innerHTML=evidenceHtml(d.est,scan,true);
+  $("btnDuel").disabled=!(D[0].est&&D[1].est);saveSoon();
+  if(D[0].est&&D[1].est)runDuel();
+}
+function runDuel(){
+  if(!(D[0].est&&D[1].est))return;
+  const base=getParams(),R=[];
+  D.forEach(d=>{const e=estimate(d.lat,d.lon,d.scan,base.area);d.est=e;
+    const p=Object.assign({},base,{rent:Math.round(e.rent),potential:e.potential,m1:e.m1,m2:e.m2,m4:e.m4,curve:"auto",curveW:e.curveW,weekend:e.weekend});
+    R.push({p,e,r:simulate(p,S.seed)});});
+  const[a,b]=R,pa=a.r.T.profit,pb=b.r.T.profit,la=esc(D[0].label),lb=esc(D[1].label);
+  const row=(l,f)=>`<tr><td>${l}</td><td class="num">${f(a)}</td><td class="num">${f(b)}</td></tr>`;
+  let win;
+  if(Math.abs(pa-pb)<1e4)win="ほぼ引き分けです。";
+  else{const w=pa>pb?0:1;win=`営業利益が多く残るのは「${w?lb:la}」です（差は ${man(Math.abs(pa-pb))}）。`;if(Math.max(pa,pb)<0)win=`どちらも赤字です。赤字が小さいのは「${w?lb:la}」です（差は ${man(Math.abs(pa-pb))}）。`;}
+  $("duelResult").innerHTML=`<div class="winner">${win}</div>
+  <table><tr><th></th><th class="num" style="color:#c2410c">A：${la}</th><th class="num" style="color:#1d4ed8">B：${lb}</th></tr>
+  ${row("エリアの判定",x=>x.e.label)}
+  ${row("競合（飲食店／うちラーメン店）",x=>x.e.c.food+"軒／"+x.e.c.ramen+"軒")}
+  ${row("最寄り駅",x=>x.e.ns?esc(x.e.ns.name)+" 徒歩"+x.e.walk+"分":"なし")}
+  ${row("月額家賃（推定）",x=>x.p.rent+"万円")}
+  ${row("1日の来店ポテンシャル",x=>x.p.potential+"人")}
+  ${row("客層（1人：2人：4人）",x=>x.p.m1+"："+x.p.m2+"："+x.p.m4)}
+  ${row("時間帯の型",x=>esc(CURVES[x.e.curveMain].name)+"寄り")}
+  ${row("来店（提供できた人）",x=>Math.round(x.r.T.served/30)+"人/日")}
+  ${row("取りこぼし",x=>Math.round(x.r.T.lost/30)+"人/日")}
+  ${row("売上（30営業日）",x=>man(x.r.T.rev))}
+  ${row("原価＋人件費",x=>man(x.r.T.cogs+x.r.T.labor))}
+  ${row("家賃比率",x=>(x.r.T.rev?x.r.T.rent/x.r.T.rev*100:0).toFixed(1)+"%")}
+  ${row("<b>営業利益（30営業日）</b>",x=>`<b style="color:${x.r.T.profit>=0?"#15803d":"#b91c1c"}">${man(x.r.T.profit)}</b>`)}
+  ${row("利益率",x=>(x.r.T.rev?x.r.T.profit/x.r.T.rev*100:0).toFixed(1)+"%")}
+  </table>
+  <h3>営業利益の積み上がり（30営業日）</h3>${svgCumul(a.r.days,b.r.days)}
+  <p class="note">店の設定（席・人数・営業時間・単価）は2つとも同じです。上のスライダーを動かしてから「30営業日で対決する」を押すと、その設定で比べ直します。</p>`;
+}
+
+/* ========== 設定の保存とURLでの共有 ========== */
+const AUTO_IDS={rent:["rent"],potential:["potential"],mix:["m1","m2"],curve:["curve"],weekend:["weekend"]};
+const r5=v=>Math.round(v*1e5)/1e5;
+let restoring=false,saveTimer=0;
+function getState(){
+  const p={};for(const s of SPEC){if(s.id)p[s.id]=s.select?$(s.id).value:+$(s.id).value;}
+  return{v:1,loc:S.loc?[r5(S.loc.lat),r5(S.loc.lon),S.loc.label]:null,p,man:Object.keys(S.auto).filter(k=>!S.auto[k]),at:S.areaTouched?1:0,seed:S.seed,d:D.map(d=>d.lat!=null?[r5(d.lat),r5(d.lon),d.label]:null)};
+}
+function encState(st){return btoa(unescape(encodeURIComponent(JSON.stringify(st)))).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,"");}
+function decState(t){try{const st=JSON.parse(decodeURIComponent(escape(atob(t.replace(/-/g,"+").replace(/_/g,"/")))));return st&&st.v===1&&st.p?st:null;}catch(e){return null;}}
+function setVal(id,v){const s=SPEC.find(x=>x.id===id);if(!s||v==null)return;if(s.select){if(CURVES[v]||(v==="auto"&&S.est))$(id).value=v;}else if(isFinite(+v))$(id).value=clamp(+v,s.min,s.max);}
+async function applyState(st){
+  restoring=true;
+  try{
+    const autoIds=new Set([].concat(...Object.values(AUTO_IDS)));
+    for(const id in st.p)if(!autoIds.has(id)||!st.loc)setVal(id,st.p[id]);
+    S.areaTouched=!!st.at;if(isFinite(+st.seed))S.seed=+st.seed;
+    const okLoc=a=>Array.isArray(a)&&isFinite(+a[0])&&isFinite(+a[1])&&Math.abs(a[0])<=90&&Math.abs(a[1])<=180;
+    render();
+    if(okLoc(st.loc)){
+      $("q").value=String(st.loc[2]||"");
+      await setLocation(+st.loc[0],+st.loc[1],String(st.loc[2]||"選んだ場所"));
+      for(const k of(st.man||[]))if(k in S.auto){S.auto[k]=false;for(const id of AUTO_IDS[k])setVal(id,st.p[id]);}
+      render();
+    }
+    const ds=Array.isArray(st.d)?st.d:[];
+    for(let i=0;i<2;i++)if(okLoc(ds[i]))await duelSet(i,+ds[i][0],+ds[i][1],String(ds[i][2]||"立地"+(i?"B":"A")));
+  }finally{restoring=false;saveSoon();}
+}
+function saveSoon(){if(restoring)return;clearTimeout(saveTimer);saveTimer=setTimeout(()=>lsSet("state1",getState()),400);}
+function shareUrl(){return location.href.split("#")[0]+"#s="+encState(getState());}
+async function copyShare(msgEl){
+  const url=shareUrl();try{history.replaceState(null,"","#"+url.split("#")[1]);}catch(e){}
+  let ok=false;try{await navigator.clipboard.writeText(url);ok=true;}catch(e){try{const t=document.createElement("textarea");t.value=url;document.body.appendChild(t);t.select();ok=document.execCommand("copy");t.remove();}catch(e2){}}
+  msgEl.textContent=ok?"URLをコピーしました。このURLを開くと、同じ場所・同じ設定で始まります。":"コピーできませんでした。上のアドレス欄のURLをそのまま渡してください。";
+}
+
+/* ========== 起動 ========== */
+buildControls();initMap();buildDuel();render();
+$("btnShare").onclick=()=>copyShare($("shareMsg"));
+$("btnShare2").onclick=()=>copyShare($("shareMsg2"));
+$("btnResetAll").onclick=()=>{restoring=true;clearTimeout(saveTimer);try{localStorage.removeItem("state1");}catch(e){}history.replaceState(null,"",location.href.split("#")[0]);location.reload();};
+{const m=location.hash.match(/^#s=([\w-]+)/),st0=(m&&decState(m[1]))||lsGet("state1");if(st0&&st0.v===1&&st0.p)applyState(st0);}
+$("rfA").textContent=RF.a.toFixed(1);$("rfB").textContent=RF.b.toFixed(3);document.querySelectorAll(".rfN").forEach(x=>x.textContent=RF.n);$("rfAvg").textContent=Math.round(RF.errAvg);$("rfMax").textContent=Math.round(RF.errMax)+"%（"+RF.errMaxArea+"）";$("rfIssue").textContent=RF.issue;
+$("nJin").textContent=JINRYU?Object.keys(JINRYU).length.toLocaleString("ja-JP"):"0";$("nSt").textContent=KSJ_ST.length.toLocaleString("ja-JP");$("nL01").textContent=KSJ_L01.length.toLocaleString("ja-JP");
+$("btnSearch").onclick=()=>doSearch($("q").value,(la,lo,lb)=>setLocation(la,lo,lb),$("cands"),$("scanStatus"));
+$("q").addEventListener("keydown",e=>{if(e.key==="Enter"&&!e.isComposing)$("btnSearch").click();});
+$("btnReseed").onclick=()=>{S.seed=(S.seed*31+7)%2147483647;render();runDuel();};
+$("btnDuel").onclick=runDuel;
+$("btnPreset").onclick=async()=>{await duelSet(0,35.6595,139.7005,"渋谷駅前");await duelSet(1,35.7072,139.6478,"高円寺の路地裏");};
+</script>
+</body>
+</html>

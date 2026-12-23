@@ -1,0 +1,32 @@
+# 毎月1日に、国のデータとアットホームのレポートに新しい版が出ていないかを見る
+name: update-data
+on:
+  schedule:
+    - cron: "0 21 1 * *"   # 日本時間で毎月2日の朝6時
+  workflow_dispatch:
+permissions:
+  contents: write
+  issues: write
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: 新しい版を見て、あれば作り直す
+        run: python3 tools/update_data.py
+      - name: 変わっていたら上げる
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data tools/settei.json
+          git diff --cached --quiet || (git commit -m "データを新しい版に更新" && git push)
+      - name: 知らせることがあれば Issue を立てる
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [ -s update_notes.md ]; then
+            gh issue create --title "データの更新のお知らせ $(date +%Y-%m)" --body-file update_notes.md
+          fi
