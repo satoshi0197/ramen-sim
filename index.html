@@ -701,8 +701,8 @@ function buildDuel(){
     $("dbtn"+i).onclick=()=>doSearch($("dq"+i).value,(la,lo,lb)=>duelSet(i,la,lo,lb),$("dcand"+i),$("dst"+i));
     $("dq"+i).addEventListener("keydown",e=>{if(e.key==="Enter"&&!e.isComposing)$("dbtn"+i).click();});
     if(window.L){
-      const m=L.map("dmap"+i,{preferCanvas:true,attributionControl:false,zoomControl:false}).setView([35.6812,139.7671],11);
-      L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png",{maxZoom:19}).addTo(m);
+      const m=L.map("dmap"+i,{preferCanvas:true,zoomControl:false}).setView([35.6812,139.7671],11);
+      L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png",{maxZoom:19,attribution:'&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'}).addTo(m);
       D[i].map=m;D[i].layer=L.layerGroup().addTo(m);
       m.on("click",ev=>duelSet(i,ev.latlng.lat,ev.latlng.lng,(D[i].label||"立地"+n).replace(/（位置を調整）$/,"")+"（位置を調整）"));
     }
