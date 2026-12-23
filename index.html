@@ -162,8 +162,9 @@ svg{display:block;width:100%;height:auto}
     <tr><td>推定月額家賃</td><td>推定坪単価 × 店舗面積（坪）。店舗面積は席数 × 0.75坪から出し、スライダーで変えられます</td></tr>
     <tr><td>1日の来店ポテンシャル</td><td>平日の昼に半径300mにいる人（国の人流データ）× 駅からの近さ（0.6〜1.4）× 外で昼を食べる人 30% × この店の取り分。取り分は、昼に開いている飲食店の中で、ラーメン店を普通の店の2軒分と数えた割合です。昼の客数を、時間帯カーブの昼（11〜14時台）の割合で割って1日分にします</td></tr>
     <tr><td>開業費用と借入の返済</td><td>開業費用の合計 ＝ 内装・設備など ＋ 保証金（家賃 × 月数）。借入額 ＝ 合計 − 自己資金。毎月の返済は、毎月同じ額を返す形（元利均等）で出します</td></tr>
-    <tr><td>減価償却と税金</td><td>減価償却（月）＝ 内装・設備など ÷ 年数 ÷ 12（毎年同じ額を費用にする形。保証金は入れません）。税金 ＝（営業利益 − 減価償却 − 利息）× 税率。赤字の月は0円です。税率は、所得税・住民税・事業税や法人税などをまとめて1つの率で置いています</td></tr>
-    <tr><td>手元に残るお金と回収</td><td>手元に残るお金 ＝ 営業利益 − 税金 − 毎月の返済。回収までの期間 ＝ 開業費用の合計 ÷（営業利益 − 税金）。内装・設備1,000万円、保証金6か月分、自己資金300万円、金利2.5%、返済7年、減価償却10年、税率30%は、仮の初めの値です。消費税は入れていません</td></tr>
+    <tr><td>減価償却と税金</td><td>減価償却（月）＝ 内装・設備など ÷ 年数 ÷ 12（毎年同じ額を費用にする形。保証金は入れません）。税金 ＝（営業利益 − 消費税 − 減価償却 − 利息）× 税率。赤字の月は0円です。税率は、所得税・住民税・事業税や法人税などをまとめて1つの率で置いています</td></tr>
+    <tr><td>消費税</td><td>金額はすべて税込として扱います。預かった消費税 ＝ 売上 × 10/110（店内飲食は10%）。本則課税は、そこから払った消費税（食材は8%、家賃・水道光熱・そのほかの固定費は10%。人件費と保証金にはかかりません）を引いた額を納めます。簡易課税は、預かった分の40%を納めます（飲食店は第4種で、みなし仕入率60%）。免税事業者は納めません。納めた消費税は、利益の計算で費用にしています</td></tr>
+    <tr><td>手元に残るお金と回収</td><td>手元に残るお金 ＝ 営業利益 − 消費税 − 税金 − 毎月の返済。回収までの期間 ＝ 開業費用の合計 ÷（営業利益 − 消費税 − 税金）。内装・設備1,000万円、保証金6か月分、自己資金300万円、金利2.5%、返済7年、減価償却10年、税率30%、本則課税は、仮の初めの値です</td></tr>
     <tr><td>土日の来店倍率</td><td>休日の昼にいる人 ÷ 平日の昼にいる人（国の人流データ）</td></tr>
     <tr><td>住宅の比率</td><td>深夜にいる人 ÷ 昼にいる人（国の人流データ）から出します。残りを、地図データのオフィス・お店・学校の数で分けます</td></tr>
     <tr><td>客層比率・時間帯</td><td>オフィス・商業・住宅・学校の比率で、それぞれの型を重みづけして混ぜます。夜の店が多い場所は、商業の分を繁華街として扱います</td></tr>
@@ -238,6 +239,7 @@ function curveWeights(key){
 }
 
 /* ========== スライダーの定義 ========== */
+const CTAX={honsoku:"本則課税（預かった分 − 払った分を納める）",kani:"簡易課税（預かった分の40%を納める）",menzei:"免税事業者（納めない）"};
 const SPEC=[
  {g:"店のつくり"},
  {id:"counter",l:"カウンター席",min:0,max:20,step:1,v:8,u:"席"},
@@ -258,6 +260,7 @@ const SPEC=[
  {id:"years",l:"返済期間",min:1,max:15,step:1,v:7,u:"年"},
  {id:"depY",l:"内装・設備を費用にする年数（減価償却）",min:3,max:20,step:1,v:10,u:"年"},
  {id:"tax",l:"利益にかかる税金の率",min:0,max:55,step:1,v:30,u:"%"},
+ {id:"ctax",l:"消費税の計算のしかた",select:true,v:"honsoku",opts:CTAX},
  {g:"オペレーション"},
  {id:"kitchen",l:"キッチンの人数",min:1,max:5,step:1,v:1,u:"人"},
  {id:"hall",l:"ホールの人数",min:0,max:5,step:1,v:1,u:"人"},
@@ -283,7 +286,7 @@ function buildControls(){
     if(s.g){h+=`<h3>${esc(s.g)}${s.auto?' <button class="small" id="btnResetAuto" style="margin-left:8px">推定値に戻す</button>':""}</h3>`;continue;}
     const badge=s.auto?`<span class="badge" data-auto="${s.auto}" data-for="${s.id}"></span>`:"";
     if(s.select){
-      h+=`<div class="sl"><label for="${s.id}">${esc(s.l)}${badge}</label><select id="${s.id}"><option value="auto" disabled>この場所の推定（比率で混合）</option>${Object.entries(CURVES).map(([k,c])=>`<option value="${k}">${esc(c.name)}</option>`).join("")}</select><output></output></div>`;
+      h+=s.opts?`<div class="sl"><label for="${s.id}">${esc(s.l)}</label><select id="${s.id}">${Object.entries(s.opts).map(([k,n])=>`<option value="${k}">${esc(n)}</option>`).join("")}</select><output></output></div>`:`<div class="sl"><label for="${s.id}">${esc(s.l)}${badge}</label><select id="${s.id}"><option value="auto" disabled>この場所の推定（比率で混合）</option>${Object.entries(CURVES).map(([k,c])=>`<option value="${k}">${esc(c.name)}</option>`).join("")}</select><output></output></div>`;
     }else{
       h+=`<div class="sl"><label for="${s.id}">${esc(s.l)}${badge}</label><input type="range" id="${s.id}" min="${s.min}" max="${s.max}" step="${s.step}" value="${s.v}"><output id="o_${s.id}"></output></div>`;
     }
@@ -291,7 +294,7 @@ function buildControls(){
     if(s.id==="curve")h+=`<div id="curvePrev"></div>`;
   }
   $("controls").innerHTML=h;
-  $("curve").value="mixed";
+  $("curve").value="mixed";$("ctax").value="honsoku";
   for(const s of SPEC){
     if(!s.id)continue;
     $(s.id).addEventListener("input",()=>{
@@ -420,13 +423,18 @@ function svgCumul(a,b){
 }
 
 /* ========== 開業費用と借入の返済 ========== */
-// 30営業日を1か月として計算。減価償却と利息を引いた利益に税金をかけ、営業利益から税金と毎月の返済（元利均等）を引いて手元に残るお金を出す
-function finance(p,profit){
-  const dep=p.rent*p.deposit*1e4,total=p.initCost*1e4+dep,loan=Math.max(0,total-p.own*1e4),r=p.rate/100/12,n=p.years*12;
+// 30営業日を1か月として計算。金額はすべて税込。消費税・減価償却・利息を引いた利益に税金をかけ、
+// 営業利益から消費税・税金・毎月の返済（元利均等）を引いて手元に残るお金を出す
+function finance(p,T){
+  const profit=T.profit,dep=p.rent*p.deposit*1e4,total=p.initCost*1e4+dep,loan=Math.max(0,total-p.own*1e4),r=p.rate/100/12,n=p.years*12;
   const pay=loan<=0?0:(r>0?loan*r/(1-Math.pow(1+r,-n)):loan/n),interest=loan*r;
-  const depr=p.initCost*1e4/(p.depY*12),taxable=profit-depr-interest,tax=Math.max(0,taxable)*p.tax/100,net=taxable-tax;
-  const cashOp=profit-tax,after=cashOp-pay;
-  return{dep,total,loan,pay,interest,totalInterest:pay*n-loan,depr,taxable,tax,net,cashOp,after,payback:cashOp>0?total/cashOp:null};
+  // 消費税：売上は10%（店内飲食）。払った分は、食材8%、家賃・水道光熱・そのほか10%。人件費と保証金にはかからない
+  const cOut=T.rev*10/110,cIn=T.cogs*8/108+(T.rent+T.util+T.other)*10/110,cInit=p.initCost*1e4*10/110;
+  const ctax=p.ctax==="menzei"?0:(p.ctax==="kani"?cOut*0.4:Math.max(0,cOut-cIn));
+  const yearRev=T.rev*12,cWarn=p.ctax==="menzei"&&yearRev>1e7?"年の売上が約"+man(yearRev)+"で1,000万円を超えるので、免税のままでいられるのは開業から最長2年ほどです":(p.ctax==="kani"&&yearRev>5e7?"年の売上が約"+man(yearRev)+"で5,000万円を超えるので、簡易課税は選べません":"");
+  const depr=p.initCost*1e4/(p.depY*12),taxable=profit-ctax-depr-interest,tax=Math.max(0,taxable)*p.tax/100,net=taxable-tax;
+  const cashOp=profit-ctax-tax,after=cashOp-pay;
+  return{dep,total,loan,pay,interest,totalInterest:pay*n-loan,cOut,cIn,cInit,ctax,cWarn,depr,taxable,tax,net,cashOp,after,payback:cashOp>0?total/cashOp:null};
 }
 const paybackTxt=m=>m==null?"回収できません":(m>=12?Math.floor(m/12)+"年"+(Math.round(m%12)?Math.round(m%12)+"か月":""):Math.max(1,Math.round(m))+"か月");
 const col=v=>v>=0?"#15803d":"#b91c1c";
@@ -436,12 +444,13 @@ function financeHtml(p,F,profit){
   ${tr("開業費用の合計",man(F.total),"内装・設備など "+man(p.initCost*1e4)+" ＋ 保証金 "+man(F.dep)+"（家賃 "+p.rent+"万円 × "+p.deposit+"か月分）")}
   ${tr("借入額",man(F.loan),"開業費用の合計 − 自己資金 "+man(p.own*1e4))}
   ${tr("毎月の返済",man(F.pay),F.loan>0?"金利 年"+p.rate+"%・"+p.years+"年で、毎月同じ額を返す形。1か月目の利息は "+man(F.interest)+"、利息の合計は "+man(F.totalInterest):"借入なし")}
+  ${tr("消費税（月）",man(F.ctax),(p.ctax==="menzei"?"免税事業者として0円":p.ctax==="kani"?"預かった消費税 "+man(F.cOut)+"（売上の10/110）× 40%。飲食店は、預かった分の60%を払ったものとみなします":"預かった消費税 "+man(F.cOut)+"（売上の10/110）− 払った消費税 "+man(F.cIn)+"（食材は8%、家賃・水道光熱・そのほかは10%。人件費にはかかりません）")+(p.ctax==="honsoku"&&p.initCost>0?"。開業した年は、内装・設備などに払った消費税 "+man(F.cInit)+" も差し引けます（この表の月の額には入れていません）":"")+(F.cWarn?`<br><span style="color:#b91c1c">${F.cWarn}</span>`:""))}
   ${tr("減価償却（月）",man(F.depr),"内装・設備など "+man(p.initCost*1e4)+" ÷ "+p.depY+"年 ÷ 12か月。お金は出ていきませんが、税金の計算では費用になります")}
-  ${tr("税金（月）",man(F.tax),"（営業利益 "+man(profit)+" − 減価償却 − 利息）＝ "+man(F.taxable)+" × "+p.tax+"%"+(F.taxable<=0?"。赤字なので0円":""))}
-  ${tr("税引き後の利益（月）",`<span style="color:${col(F.net)}">${man(F.net)}</span>`,"営業利益 − 減価償却 − 利息 − 税金")}
-  ${tr("<b>手元に残るお金（月）</b>",`<b style="color:${col(F.after)}">${man(F.after)}</b>`,"営業利益 − 税金 − 毎月の返済。減価償却はお金が出ていかないので引きません")}
-  ${tr("開業費用を回収するまで",paybackTxt(F.payback),"開業費用の合計 ÷（営業利益 − 税金）")}
-  </table><p class="note">30営業日を1か月として計算しています。利息は1か月目の額です（返済が進むと減ります）。消費税は入れていません。</p>`;
+  ${tr("利益にかかる税金（月）",man(F.tax),"（営業利益 "+man(profit)+" − 消費税 − 減価償却 − 利息）＝ "+man(F.taxable)+" × "+p.tax+"%"+(F.taxable<=0?"。赤字なので0円":""))}
+  ${tr("税引き後の利益（月）",`<span style="color:${col(F.net)}">${man(F.net)}</span>`,"営業利益 − 消費税 − 減価償却 − 利息 − 税金")}
+  ${tr("<b>手元に残るお金（月）</b>",`<b style="color:${col(F.after)}">${man(F.after)}</b>`,"営業利益 − 消費税 − 税金 − 毎月の返済。減価償却はお金が出ていかないので引きません")}
+  ${tr("開業費用を回収するまで",paybackTxt(F.payback),"開業費用の合計 ÷（営業利益 − 消費税 − 税金）")}
+  </table><p class="note">30営業日を1か月として計算しています。金額はすべて税込で、営業利益は消費税を納める前の数字です。利息は1か月目の額です（返済が進むと減ります）。</p>`;
 }
 
 /* ========== 結果の表示 ========== */
@@ -455,7 +464,7 @@ function diagnose(r,p){
 }
 function render(){
   refreshLabels();saveSoon();
-  const p=getParams(),r=simulate(p,S.seed),T=r.T,F=finance(p,T.profit);
+  const p=getParams(),r=simulate(p,S.seed),T=r.T,F=finance(p,T);
   const k=(l,v,cls)=>`<div class="kpi"><div class="l">${l}</div><div class="v ${cls||""}">${v}</div></div>`;
   $("kpis").innerHTML=k("売上",man(T.rev))+k("営業利益",man(T.profit),T.profit>=0?"good":"bad")+k("利益率",(T.rev?T.profit/T.rev*100:0).toFixed(1)+"%")+k("来店（提供）",Math.round(T.served/30)+"人/日")+k("取りこぼし",Math.round(T.lost/30)+"人/日")+k("平均の待ち時間",r.avgWait.toFixed(1)+"分")+k("席の稼働率",(r.occ*100).toFixed(0)+"%")+k("家賃比率",(T.rev?T.rent/T.rev*100:0).toFixed(1)+"%")+k("手元に残るお金",man(F.after),F.after>=0?"good":"bad")+k("開業費用の回収",paybackTxt(F.payback));
   $("finance").innerHTML=financeHtml(p,F,T.profit);
@@ -766,7 +775,7 @@ function runDuel(){
   const base=getParams(),R=[];
   D.forEach(d=>{const e=estimate(d.lat,d.lon,d.scan,base.area);d.est=e;
     const p=Object.assign({},base,{rent:Math.round(e.rent),potential:e.potential,m1:e.m1,m2:e.m2,m4:e.m4,curve:"auto",curveW:e.curveW,weekend:e.weekend});
-    const r=simulate(p,S.seed);R.push({p,e,r,F:finance(p,r.T.profit)});});
+    const r=simulate(p,S.seed);R.push({p,e,r,F:finance(p,r.T)});});
   const[a,b]=R,pa=a.r.T.profit,pb=b.r.T.profit,la=esc(D[0].label),lb=esc(D[1].label);
   const row=(l,f)=>`<tr><td>${l}</td><td class="num">${f(a)}</td><td class="num">${f(b)}</td></tr>`;
   let win;
@@ -790,7 +799,8 @@ function runDuel(){
   ${row("利益率",x=>(x.r.T.rev?x.r.T.profit/x.r.T.rev*100:0).toFixed(1)+"%")}
   ${row("開業費用の合計（うち保証金）",x=>man(x.F.total)+"（"+man(x.F.dep)+"）")}
   ${row("毎月の返済",x=>man(x.F.pay))}
-  ${row("税金（月）",x=>man(x.F.tax))}
+  ${row("消費税（月）",x=>man(x.F.ctax))}
+  ${row("利益にかかる税金（月）",x=>man(x.F.tax))}
   ${row("税引き後の利益（月）",x=>`<span style="color:${col(x.F.net)}">${man(x.F.net)}</span>`)}
   ${row("手元に残るお金（月）",x=>`<span style="color:${col(x.F.after)}">${man(x.F.after)}</span>`)}
   ${row("開業費用を回収するまで",x=>paybackTxt(x.F.payback))}
@@ -809,7 +819,7 @@ function getState(){
 }
 function encState(st){return btoa(unescape(encodeURIComponent(JSON.stringify(st)))).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,"");}
 function decState(t){try{const st=JSON.parse(decodeURIComponent(escape(atob(t.replace(/-/g,"+").replace(/_/g,"/")))));return st&&st.v===1&&st.p?st:null;}catch(e){return null;}}
-function setVal(id,v){const s=SPEC.find(x=>x.id===id);if(!s||v==null)return;if(s.select){if(CURVES[v]||(v==="auto"&&S.est))$(id).value=v;}else if(isFinite(+v))$(id).value=clamp(+v,s.min,s.max);}
+function setVal(id,v){const s=SPEC.find(x=>x.id===id);if(!s||v==null)return;if(s.opts){if(s.opts[v])$(id).value=v;}else if(s.select){if(CURVES[v]||(v==="auto"&&S.est))$(id).value=v;}else if(isFinite(+v))$(id).value=clamp(+v,s.min,s.max);}
 async function applyState(st){
   restoring=true;
   try{
